@@ -663,6 +663,10 @@ export const mandats = pgTable(
     // ADR-060 §8 — texte court, posé par le seul geste de résiliation. Aucune énumération : aucun
     // vocabulaire de motifs n'est constaté dans le produit.
     motifResiliation: text("motif_resiliation"),
+    // CAPTURE_DONNEES_V1 (ADR-071) — cause STRUCTURÉE de la résiliation, à côté du motif libre
+    // ci-dessus (inchangé) : NULL pour toute résiliation antérieure et pour tout mandat non résilié.
+    // Vocabulaire : src/types/mandat.ts (CAUSES_RESILIATION).
+    causeResiliation: text("cause_resiliation"),
     creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -686,6 +690,10 @@ export const mandats = pgTable(
     check("mandats_periode_coherente_check", sql`${table.dateFin} IS NULL OR ${table.dateFin} >= ${table.dateDebut}`),
     // Une résiliation antérieure à la prise d'effet ne décrit aucun fait possible.
     check("mandats_resiliation_coherente_check", sql`${table.resilieLe} IS NULL OR ${table.resilieLe} >= ${table.dateDebut}`),
+    check(
+      "mandats_cause_resiliation_check",
+      sql`${table.causeResiliation} IS NULL OR (${table.resilieLe} IS NOT NULL AND ${table.causeResiliation} IN ('retire_par_vendeur','vendu_par_concurrent','vendu_par_vendeur','projet_abandonne','autre'))`
+    ),
   ]
 );
 
@@ -857,6 +865,9 @@ export const acquereurs = pgTable(
     accessibiliteRequise: boolean("accessibilite_requise"),
     necessiteParking: boolean("necessite_parking"),
     necessiteExterieur: boolean("necessite_exterieur"),
+    // CAPTURE_DONNEES_V1 (ADR-071) — NULL = inconnu. Fait du dossier, jamais un critère de
+    // compatibilité (absent de projets_acquereur et du moteur ADR-034).
+    bienAVendre: boolean("bien_a_vendre"),
     creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
     modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
     // Même principe que biens.archiveLe (ADR-012).
@@ -941,6 +952,30 @@ export const reperesRelationnelsAcquereur = pgTable(
 // vraie FK : une note ne peut être créée que depuis la fiche d'un bien déjà réel (pas de
 // formulaire équivalent sur un bien mocké), donc pas de cas mixte id-mock/id-réel à accommoder.
 // Pas de modifieLe : append-only, aucune édition prévue pour l'instant.
+// CAPTURE_DONNEES_V1 (ADR-071) — historique des prix affichés, en AJOUT SEUL : une ligne par
+// changement effectif de `biens.prix`, écrite dans la MÊME transaction que la modification
+// (`modifierBien`, seul writer du prix). Jamais de backfill : la première ligne d'un bien date du
+// premier changement postérieur à ADR-071, le prix initial reste lisible sur `ancien_prix`.
+// CASCADE depuis biens comme notes_bien : aucun bien n'est supprimé en pratique (archivage), mais
+// une fixture de test qui en supprime un ne doit pas être bloquée par son historique.
+// FEUILLE de `biens` (ADR-054) : aucune colonne `workspace_id` propre, le périmètre est celui du bien.
+export const historiquePrixBien = pgTable(
+  "historique_prix_bien",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bienId: uuid("bien_id")
+      .notNull()
+      .references(() => biens.id, { onDelete: "cascade" }),
+    ancienPrix: integer("ancien_prix").notNull(),
+    nouveauPrix: integer("nouveau_prix").notNull(),
+    modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("historique_prix_bien_bien_idx").on(table.bienId, table.modifieLe),
+    check("historique_prix_bien_changement_effectif_check", sql`${table.ancienPrix} <> ${table.nouveauPrix}`),
+  ]
+);
+
 export const notesBien = pgTable("notes_bien", {
   id: uuid("id").primaryKey().defaultRandom(),
   bienId: uuid("bien_id")
@@ -1188,6 +1223,11 @@ export const comptesRendusVisite = pgTable(
     dateVisite: date("date_visite").notNull(),
     retour: text("retour").notNull(),
     interet: text("interet").notNull().default("inconnu"),
+    // CAPTURE_DONNEES_V1 (ADR-071) — objections en liste fermée (vide pour tout compte rendu
+    // antérieur, jamais de backfill depuis `retour`) et suite donnée par l'acquéreur (NULL = non
+    // renseignée, jamais inventée). Valeurs autorisées : src/types/compteRenduVisite.ts.
+    objections: text("objections").array().notNull().default([]),
+    suite: text("suite"),
     prochaineEtape: text("prochaine_etape"),
     creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1195,6 +1235,14 @@ export const comptesRendusVisite = pgTable(
     check(
       "comptes_rendus_visite_interet_check",
       sql`${table.interet} IN ('interesse','a_reflechir','pas_interesse','inconnu')`
+    ),
+    check(
+      "comptes_rendus_visite_objections_check",
+      sql`${table.objections} <@ ARRAY['prix','travaux','luminosite','emplacement','surface','agencement','bruit','autre']::text[]`
+    ),
+    check(
+      "comptes_rendus_visite_suite_check",
+      sql`${table.suite} IS NULL OR ${table.suite} IN ('seconde_visite','offre','a_relancer','sans_suite')`
     ),
     // ADR-063 §"ACCOUNT_REPORT_CARDINALITY" — 0..1 compte rendu par Visite, désormais garanti en
     // base (défense en profondeur, même discipline que compromis_bien_id_en_cours_unique,

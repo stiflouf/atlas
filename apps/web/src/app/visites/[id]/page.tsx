@@ -9,6 +9,10 @@ import { getClientById } from "@/lib/clientRepository";
 import { getCompteRenduVisiteParVisiteId } from "@/lib/compteRenduVisiteRepository";
 import { annulerVisiteAction, reporterVisiteAction } from "@/actions/visite";
 import { enregistrerCompteRenduVisiteAction } from "@/actions/enregistrerCompteRenduVisite";
+import {
+  ChampsCompteRenduStructure,
+  ResumeCompteRenduStructure,
+} from "@/components/visite/ChampsCompteRenduStructure";
 import { creerBonVisiteAction } from "@/actions/bonVisite";
 import { listerBonsVisitePourVisite } from "@/lib/bonVisiteRepository";
 import { LABEL_STATUT_BON_VISITE } from "@/types/bonVisite";
@@ -258,6 +262,8 @@ export default async function VisitePage({ params, searchParams }: PageProps) {
                 </div>
               </div>
 
+              <ChampsCompteRenduStructure />
+
               <div>
                 <label className="text-[12px] font-medium text-text-2 mb-1 block">Retour libre</label>
                 <textarea
@@ -348,6 +354,7 @@ export default async function VisitePage({ params, searchParams }: PageProps) {
               <Badge variant={VARIANT_BADGE_INTERET[compteRendu.interet]}>{LABEL_INTERET[compteRendu.interet]}</Badge>
             </div>
             <p className="text-[14px] text-text-1 leading-relaxed whitespace-pre-wrap">{compteRendu.retour}</p>
+            <ResumeCompteRenduStructure objections={compteRendu.objections} suite={compteRendu.suite} />
             {compteRendu.prochaineEtape && (
               <p className="text-[13px] text-text-3 mt-2 border-t border-border pt-2">
                 Prochaine étape : {compteRendu.prochaineEtape}

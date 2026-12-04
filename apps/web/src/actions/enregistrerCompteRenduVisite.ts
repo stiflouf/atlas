@@ -5,7 +5,7 @@ import { creerCompteRenduEtRealiserVisite } from "@/lib/compteRenduVisiteReposit
 import { getBienDuWorkspace } from "@/lib/bienRepository";
 import { getAcquereurDuWorkspace } from "@/lib/clientRepository";
 import { traiterExecutionsEnAttente } from "@/lib/automatisations/moteur";
-import type { Interet } from "@/types/compteRenduVisite";
+import { estSuiteVisite, normaliserObjections, type Interet, type SuiteVisite } from "@/types/compteRenduVisite";
 import { exigerSessionAtlas } from "@/lib/auth/sessionAtlas";
 import { exigerWorkspaceCourant } from "@/lib/auth/workspaceCourant";
 
@@ -13,6 +13,10 @@ const INTERETS_VALIDES: Interet[] = ["interesse", "a_reflechir", "pas_interesse"
 
 function parseInteret(valeur: FormDataEntryValue | null): Interet | undefined {
   return INTERETS_VALIDES.includes(valeur as Interet) ? (valeur as Interet) : undefined;
+}
+
+function parseSuite(valeur: FormDataEntryValue | null): SuiteVisite | undefined {
+  return estSuiteVisite(valeur) ? valeur : undefined;
 }
 
 function parseTexteOptionnel(valeur: FormDataEntryValue | null): string | undefined {
@@ -64,6 +68,10 @@ export async function enregistrerCompteRenduVisiteAction(formData: FormData): Pr
           dateVisite,
           retour,
           interet,
+          // ADR-071 — une valeur hors liste est écartée silencieusement (jamais un refus du compte
+          // rendu entier) : la donnée structurée est un complément, le retour libre reste l'essentiel.
+          objections: normaliserObjections(formData.getAll("objections")),
+          suite: parseSuite(formData.get("suite")),
           prochaineEtape: parseTexteOptionnel(formData.get("prochaineEtape")),
         },
         workspaceId

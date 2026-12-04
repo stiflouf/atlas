@@ -149,7 +149,7 @@ describe("modifierMandatAction", () => {
 
     const bien2 = await unBien();
     const resilie = await creerMandat({ bienId: bien2.id, dateDebut: "2026-01-15", type: "simple" });
-    await soumettre(resilierMandatAction, formulaire({ mandatId: resilie.id, bienId: bien2.id, resilieLe: "2026-02-01" }));
+    await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: resilie.id, bienId: bien2.id, resilieLe: "2026-02-01" }));
     expect(await soumettre(modifierMandatAction, formulaire({ mandatId: resilie.id, bienId: bien2.id, typeMandat: "exclusif" }))).toContain("?mandat=resilie");
 
     const autre = await unAutreWorkspace("modifier");
@@ -163,10 +163,15 @@ describe("resilierMandatAction", () => {
   it("succès avec et sans motif : resilie_le posé, date_fin intacte, le mandat quitte le courant, jamais de retour au legacy actif", async () => {
     const bien = await unBien(WORKSPACE_TEST, "actif");
     const mandat = await creerMandat({ bienId: bien.id, dateDebut: "2026-01-15", dateFin: "2026-12-31", type: "exclusif" });
-    const issue = await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-03-01", motifResiliation: "  Vendeur renonce  " }));
+    const issue = await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-03-01", motifResiliation: "  Vendeur renonce  " }));
     expect(issue).toContain(`NEXT_REDIRECT;replace;/biens/${bien.id}#mandat`);
     const relu = (await getMandatById(mandat.id, WORKSPACE_TEST))!;
-    expect(relu).toMatchObject({ resilieLe: "2026-03-01", motifResiliation: "Vendeur renonce", dateFin: "2026-12-31" });
+    expect(relu).toMatchObject({
+      resilieLe: "2026-03-01",
+      causeResiliation: "retire_par_vendeur",
+      motifResiliation: "Vendeur renonce",
+      dateFin: "2026-12-31",
+    });
 
     const presentation = await chargerPresentationMandatBien((await getBienById(bien.id))!, WORKSPACE_TEST, "2026-06-15");
     expect(presentation.mode).toBe("canonique");
@@ -178,34 +183,44 @@ describe("resilierMandatAction", () => {
 
     const bien2 = await unBien();
     const sansMotif = await creerMandat({ bienId: bien2.id, dateDebut: "2026-01-15", type: "simple" });
-    await soumettre(resilierMandatAction, formulaire({ mandatId: sansMotif.id, bienId: bien2.id, resilieLe: "2026-03-01", motifResiliation: "   " }));
+    await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: sansMotif.id, bienId: bien2.id, resilieLe: "2026-03-01", motifResiliation: "   " }));
     expect((await getMandatById(sansMotif.id, WORKSPACE_TEST))!.motifResiliation).toBeUndefined();
+  });
+
+  it("ADR-071 — cause absente ou hors vocabulaire → refus de saisie, rien n'est écrit", async () => {
+    const bien = await unBien();
+    const mandat = await creerMandat({ bienId: bien.id, dateDebut: "2026-01-15", type: "simple" });
+    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-03-01" }))).toContain("?mandat=saisie_invalide");
+    expect(
+      await soumettre(resilierMandatAction, formulaire({ causeResiliation: "fatigue", mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-03-01" }))
+    ).toContain("?mandat=saisie_invalide");
+    expect((await getMandatById(mandat.id, WORKSPACE_TEST))!.resilieLe).toBeUndefined();
   });
 
   it("date absente ou mal formée → refus avant écriture ; date avant la prise d'effet → ?mandat=date_incoherente", async () => {
     const bien = await unBien();
     const mandat = await creerMandat({ bienId: bien.id, dateDebut: "2026-01-15", type: "simple" });
-    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "" }))).toContain("?mandat=saisie_invalide");
-    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "01/03/2026" }))).toContain("?mandat=saisie_invalide");
-    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "2025-12-31" }))).toContain("?mandat=date_incoherente");
+    expect(await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: mandat.id, bienId: bien.id, resilieLe: "" }))).toContain("?mandat=saisie_invalide");
+    expect(await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: mandat.id, bienId: bien.id, resilieLe: "01/03/2026" }))).toContain("?mandat=saisie_invalide");
+    expect(await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: mandat.id, bienId: bien.id, resilieLe: "2025-12-31" }))).toContain("?mandat=date_incoherente");
     expect((await getMandatById(mandat.id, WORKSPACE_TEST))!.resilieLe).toBeUndefined();
   });
 
   it("déjà résilié, remplacé → refus rapporté ; autre workspace → notFound()", async () => {
     const bien = await unBien();
     const mandat = await creerMandat({ bienId: bien.id, dateDebut: "2026-01-15", type: "simple" });
-    await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-02-01" }));
-    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-03-01" }))).toContain("?mandat=deja_resilie");
+    await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-02-01" }));
+    expect(await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: mandat.id, bienId: bien.id, resilieLe: "2026-03-01" }))).toContain("?mandat=deja_resilie");
     expect((await getMandatById(mandat.id, WORKSPACE_TEST))!.resilieLe, "la première résiliation reste").toBe("2026-02-01");
 
     const bien2 = await unBien();
     const ancien = await creerMandat({ bienId: bien2.id, dateDebut: "2025-01-01", type: "simple" });
     await creerMandatSuccesseur(ancien.id, { dateDebut: "2026-01-15", type: "simple" });
-    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: ancien.id, bienId: bien2.id, resilieLe: "2026-02-01" }))).toContain("?mandat=remplace");
+    expect(await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: ancien.id, bienId: bien2.id, resilieLe: "2026-02-01" }))).toContain("?mandat=remplace");
 
     const autre = await unAutreWorkspace("resilier");
     workspaceCourantMock.mockResolvedValueOnce(autre);
-    expect(await soumettre(resilierMandatAction, formulaire({ mandatId: ancien.id, bienId: bien2.id, resilieLe: "2026-02-01" }))).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(await soumettre(resilierMandatAction, formulaire({ causeResiliation: "retire_par_vendeur", mandatId: ancien.id, bienId: bien2.id, resilieLe: "2026-02-01" }))).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 });
 

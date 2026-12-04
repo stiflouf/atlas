@@ -108,6 +108,15 @@ export default function AcquereurFormulaire({
             className={inputCls}
           />
         </div>
+        {/* CAPTURE_DONNEES_V1 (ADR-071) — un acquéreur qui doit vendre est un futur vendeur. */}
+        <div>
+          <label className={labelCls}>Bien à vendre pour financer l'achat</label>
+          <select name="bienAVendre" defaultValue={triEtat(acquereur?.bienAVendre)} className={inputCls}>
+            <option value="">Ne sait pas</option>
+            <option value="oui">Oui</option>
+            <option value="non">Non</option>
+          </select>
+        </div>
       </div>
 
       <div className="border-t border-border pt-4 mt-2">

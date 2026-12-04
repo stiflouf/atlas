@@ -2,7 +2,14 @@ import { and, asc, desc, eq, exists, notExists, isNull, or, gt, gte, lte, sql } 
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Executeur } from "@/db/client";
 import { biens as biensTable, mandats as mandatsTable, projetsVendeur as projetsVendeurTable } from "@/db/schema";
-import { deriverStatutMandat, type Mandat, type MandatHistorique, type TypeMandat } from "@/types/mandat";
+import {
+  deriverStatutMandat,
+  estCauseResiliation,
+  type CauseResiliation,
+  type Mandat,
+  type MandatHistorique,
+  type TypeMandat,
+} from "@/types/mandat";
 
 // ADR-055 §F, ADR-060 — accès au mandat canonique. Le lot lifecycle (ADR-060 §16) rend la table
 // VIVANTE : création à l'image des faits saisis, modification, résiliation, mandat courant. Le
@@ -35,6 +42,7 @@ function ligneVersMandat(ligne: LigneMandat): Mandat {
     dateFin: ligne.dateFin ?? undefined,
     exclusiviteJusquAu: ligne.exclusiviteJusquAu ?? undefined,
     resilieLe: ligne.resilieLe ?? undefined,
+    causeResiliation: estCauseResiliation(ligne.causeResiliation) ? ligne.causeResiliation : undefined,
     motifResiliation: ligne.motifResiliation ?? undefined,
     remplaceMandatId: ligne.remplaceMandatId ?? undefined,
     creeLe: ligne.creeLe.toISOString(),
@@ -454,7 +462,9 @@ export type ResultatResiliationMandat =
 
 export async function resilierMandat(
   mandatId: string,
-  input: { resilieLe: string; motifResiliation?: string },
+  // ADR-071 — `causeResiliation` exigée par le geste humain (resilierMandatAction) ; facultative ici
+  // pour les appelants internes et fixtures antérieurs, jamais inventée quand elle manque.
+  input: { resilieLe: string; causeResiliation?: CauseResiliation; motifResiliation?: string },
   workspaceId: string,
   executeur: Executeur = getDb()
 ): Promise<ResultatResiliationMandat> {
@@ -467,7 +477,11 @@ export async function resilierMandat(
 
     const [ligne] = await tx
       .update(mandatsTable)
-      .set({ resilieLe: input.resilieLe, motifResiliation: normaliserMotif(input.motifResiliation) })
+      .set({
+        resilieLe: input.resilieLe,
+        causeResiliation: input.causeResiliation ?? null,
+        motifResiliation: normaliserMotif(input.motifResiliation),
+      })
       .where(eq(mandatsTable.id, mandatId))
       .returning();
     return { statut: "resilie", mandat: ligneVersMandat(ligne) };

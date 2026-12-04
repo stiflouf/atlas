@@ -1058,6 +1058,7 @@ colonnes additives, toutes nullables **sans default** (aucun fait inventé sur l
 | `numero` | text | oui | saisi par l'humain, trim, jamais unique, jamais un id fournisseur (ADR-056) |
 | `exclusivite_jusqu_au` | date | oui | `CHECK` dans `[date_debut, date_fin]` ; jamais conditionnée au type |
 | `motif_resiliation` | text | oui | texte court, posé par `resilierMandat` uniquement |
+| `cause_resiliation` | text | oui | ADR-071 — cause structurée, exigée par le geste humain de résiliation. `CHECK` : NULL, ou `resilie_le` posé et valeur parmi `retire_par_vendeur`, `vendu_par_concurrent`, `vendu_par_vendeur`, `projet_abandonne`, `autre`. NULL pour toute résiliation antérieure |
 
 Index : `mandats_bien_idx`, `mandats_projet_vendeur_idx`, `mandats_remplace_idx`. Toujours **aucun
 `workspace_id`**, aucun statut stocké, aucune unicité.
@@ -1689,6 +1690,7 @@ que `biens`.
 | `pieces_min` | integer | **oui** | |
 | `surface_min` | real | **oui** | |
 | `accessibilite_requise`, `necessite_parking`, `necessite_exterieur` | boolean | **oui** | inconnu = NULL — besoin fonctionnel immobilier uniquement (`accessibilite_requise`), jamais une donnée de santé |
+| `bien_a_vendre` | boolean | **oui** | ADR-071 — l'acquéreur doit-il vendre pour financer son achat ? inconnu = NULL. Fait du dossier, toujours écrit sur `acquereurs`, jamais un critère de compatibilité |
 | `cree_le` / `modifie_le` | timestamptz | non | |
 | `archive_le` | timestamptz | **oui** | `NULL` = actif, sinon date d'archivage — ADR-012, aucun défaut |
 
@@ -1795,6 +1797,24 @@ cibles.
 
 Pas de `modifie_le` (ADR-011). Aucune contrainte `CHECK`.
 
+## `historique_prix_bien` (ADR-071, migration 0063)
+
+**Rôle** : une ligne par changement effectif de `biens.prix`, en ajout seul. Écrite dans la même
+transaction que `modifierBien` (seul writer du prix), après lecture du prix précédent sous verrou.
+Feuille de `biens` (ADR-054) : aucune colonne `workspace_id` propre.
+
+| Colonne | Type | Nullable | Notes |
+|---|---|---|---|
+| `id` | uuid (PK) | non | |
+| `bien_id` | uuid (FK → `biens.id`, `ON DELETE CASCADE`) | non | |
+| `ancien_prix` | integer | non | prix avant le changement |
+| `nouveau_prix` | integer | non | prix après le changement |
+| `modifie_le` | timestamptz | non | instant du changement |
+
+**Contrainte `CHECK`** : `ancien_prix <> nouveau_prix` (une ligne = un changement réel). **Index** :
+`(bien_id, modifie_le)`. Aucun backfill : le prix initial d'un bien se lit sur `ancien_prix` de sa
+première ligne, ou sur `biens.prix` tant qu'aucun changement n'a eu lieu.
+
 ## `visites`
 
 **Rôle** (ADR-040) : entité métier minimale — une rencontre immobilière planifiée entre UN Bien et
@@ -1849,10 +1869,15 @@ qu'une variante de `notes_bien` (justification complète dans ADR-011).
 | `date_visite` | date | non | date réelle de la visite — **distincte** de `cree_le` |
 | `retour` | text | non | texte libre, jamais analysé (ADR-008) |
 | `interet` | text | non | défaut `"inconnu"`, `CHECK` — reste **uniquement** ici, jamais dupliqué sur `visites` (ADR-040) |
+| `objections` | text[] | non | ADR-071 — défaut `{}`, liste fermée (`CHECK`) ; vide pour tout compte rendu antérieur, jamais de backfill depuis `retour` |
+| `suite` | text | oui | ADR-071 — position de l'acquéreur à l'issue de la visite, `CHECK` ; NULL = non renseignée |
 | `prochaine_etape` | text | oui | texte libre, ne génère jamais d'action automatiquement |
 | `cree_le` | timestamptz | non | instant de saisie |
 
 **Contrainte `CHECK`** : `interet IN ('interesse','a_reflechir','pas_interesse','inconnu')`.
+**Contraintes `CHECK` (ADR-071, migration 0063)** : `objections <@ {prix, travaux, luminosite,
+emplacement, surface, agencement, bruit, autre}` ; `suite IS NULL OR suite IN ('seconde_visite',
+'offre','a_relancer','sans_suite')`.
 **Contrainte `UNIQUE` (partielle)** : `visite_id WHERE visite_id IS NOT NULL` (`VISIT_NATIVE_LIFECYCLE_V1`,
 migration 0050) — garantit en DB la cardinalité 0..1 compte rendu par Visite, en défense en profondeur
 du verrou applicatif (`verrouillerVisite`, même transaction que la transition `realisee`).

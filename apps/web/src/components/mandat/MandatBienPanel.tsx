@@ -12,7 +12,14 @@ import {
 } from "@/actions/mandat";
 import { statutMandatEffectif, type PresentationMandatBien } from "@/lib/presentationMandatBien";
 import { nomComplet } from "@/lib/identite/nomPersonne";
-import { LABEL_STATUT_MANDAT_DERIVE, LABEL_TYPE_MANDAT, type MandatHistorique, type StatutMandatDerive } from "@/types/mandat";
+import {
+  CAUSES_RESILIATION,
+  LABEL_CAUSE_RESILIATION,
+  LABEL_STATUT_MANDAT_DERIVE,
+  LABEL_TYPE_MANDAT,
+  type MandatHistorique,
+  type StatutMandatDerive,
+} from "@/types/mandat";
 import { LABEL_ROLE_PARTIE_MANDAT, type PartieMandatDetail } from "@/types/partieMandat";
 import type { Contact } from "@/types/contact";
 
@@ -52,7 +59,8 @@ const MESSAGES_REFUS: Record<string, string> = {
   contact_fusionne: "Ce contact a été fusionné dans un autre : choisissez le contact conservé.",
   // DEMO_UX_HARDENING_V1 — refus de SAISIE (date mal formée, type de mandat absent) routé par
   // actions/mandat.ts dans ce même canal, plutôt qu'une page d'erreur.
-  saisie_invalide: "Saisie incomplète ou mal formée : vérifiez le type de mandat et les dates (AAAA-MM-JJ).",
+  saisie_invalide:
+    "Saisie incomplète ou mal formée : vérifiez le type de mandat, la cause de résiliation et les dates (AAAA-MM-JJ).",
 };
 
 // Date ISO (AAAA-MM-JJ) -> « 1 janvier 2026 », en UTC pour ne jamais glisser d'un jour.
@@ -161,7 +169,16 @@ function MandatCanonique({
                     <input id={`resilieLe-${courant.id}`} name="resilieLe" type="date" required min={courant.dateDebut} className={inputCls} />
                   </div>
                   <div>
-                    <label htmlFor={`motif-${courant.id}`} className={labelCls}>Motif</label>
+                    <label htmlFor={`cause-${courant.id}`} className={labelCls}>Cause *</label>
+                    <select id={`cause-${courant.id}`} name="causeResiliation" required defaultValue="" className={inputCls}>
+                      <option value="" disabled>Choisir…</option>
+                      {CAUSES_RESILIATION.map((cause) => (
+                        <option key={cause} value={cause}>{LABEL_CAUSE_RESILIATION[cause]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-span-2">
+                    <label htmlFor={`motif-${courant.id}`} className={labelCls}>Précision</label>
                     <input id={`motif-${courant.id}`} name="motifResiliation" className={inputCls} placeholder="Facultatif" />
                   </div>
                 </div>
@@ -323,6 +340,7 @@ function Historique({ historique, courantId }: { historique: MandatHistorique[];
             {mandat.resilieLe && (
               <span>
                 — résilié le {formatDate(mandat.resilieLe)}
+                {mandat.causeResiliation ? ` : ${LABEL_CAUSE_RESILIATION[mandat.causeResiliation]}` : ""}
                 {mandat.motifResiliation ? ` (${mandat.motifResiliation})` : ""}
               </span>
             )}

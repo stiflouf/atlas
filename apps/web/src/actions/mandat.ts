@@ -4,7 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { exigerSessionAtlas } from "@/lib/auth/sessionAtlas";
 import { exigerWorkspaceCourant } from "@/lib/auth/workspaceCourant";
 import { enregistrerMandatExistant, modifierMandat, resilierMandat } from "@/lib/mandatRepository";
-import { parseDateObligatoire, parseFaitsMandatFormData, parseMotifResiliation } from "@/lib/mandatFormulaire";
+import {
+  parseCauseResiliation,
+  parseDateObligatoire,
+  parseFaitsMandatFormData,
+  parseMotifResiliation,
+} from "@/lib/mandatFormulaire";
 import { ajouterPartieMandat, modifierRolePartieMandat, retirerPartieMandat } from "@/lib/partieMandatRepository";
 import { estRolePartieMandat } from "@/types/partieMandat";
 import { ErreurSaisie } from "@/lib/formulaires/etatFormulaire";
@@ -63,8 +68,9 @@ export async function resilierMandatAction(formData: FormData): Promise<void> {
   if (!mandatId) notFound();
 
   const resilieLe = saisieValide(formData, () => parseDateObligatoire(formData.get("resilieLe"), "Date de résiliation"));
+  const causeResiliation = saisieValide(formData, () => parseCauseResiliation(formData.get("causeResiliation")));
   const motifResiliation = parseMotifResiliation(formData.get("motifResiliation"));
-  const resultat = await resilierMandat(mandatId, { resilieLe, motifResiliation }, workspaceId);
+  const resultat = await resilierMandat(mandatId, { resilieLe, causeResiliation, motifResiliation }, workspaceId);
   if (resultat.statut === "introuvable") notFound();
   if (resultat.statut !== "resilie") redirect(cheminRetour(formData, resultat.statut));
   redirect(`/biens/${resultat.mandat.bienId}#mandat`);

@@ -19,6 +19,10 @@ import {
   selectionnerHistoriqueRecent,
 } from "@/lib/memoireDossier";
 import { enregistrerCompteRenduVisiteAction } from "@/actions/enregistrerCompteRenduVisite";
+import {
+  ChampsCompteRenduStructure,
+  ResumeCompteRenduStructure,
+} from "@/components/visite/ChampsCompteRenduStructure";
 import { annulerVisiteAction, materialiserVisiteAction, reporterVisiteAction } from "@/actions/visite";
 import { getVisiteParRendezVousCalendarId } from "@/lib/visiteRepository";
 import { LABEL_STATUT_VISITE, type Visite } from "@/types/visite";
@@ -422,6 +426,7 @@ export default async function PreparerVisite({ params }: PageProps) {
                     <p className="text-[14px] text-text-1 leading-relaxed whitespace-pre-wrap">
                       {cr.retour}
                     </p>
+                    <ResumeCompteRenduStructure objections={cr.objections} suite={cr.suite} />
                     {cr.prochaineEtape && (
                       <p className="text-[13px] text-text-3 mt-2 border-t border-border pt-2">
                         Prochaine étape : {cr.prochaineEtape}
@@ -673,6 +678,8 @@ export default async function PreparerVisite({ params }: PageProps) {
               ))}
             </div>
           </div>
+
+          <ChampsCompteRenduStructure />
 
           <div>
             <label className="text-[12px] font-medium text-text-2 mb-1 block">Retour libre</label>

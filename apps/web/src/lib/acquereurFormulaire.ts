@@ -61,5 +61,6 @@ export function parseAcquereurFormData(formData: FormData): NouvelAcquereur {
     accessibiliteRequise: parseTriEtat(formData.get("accessibiliteRequise")),
     necessiteParking: parseTriEtat(formData.get("necessiteParking")),
     necessiteExterieur: parseTriEtat(formData.get("necessiteExterieur")),
+    bienAVendre: parseTriEtat(formData.get("bienAVendre")),
   };
 }

@@ -6,7 +6,12 @@ import {
   comptesRendusVisite as comptesRendusVisiteTable,
 } from "@/db/schema";
 import type { OffreVisite } from "@/types/offreVisite";
-import type { CompteRenduVisite, Interet } from "@/types/compteRenduVisite";
+import {
+  estSuiteVisite,
+  normaliserObjections,
+  type CompteRenduVisite,
+  type Interet,
+} from "@/types/compteRenduVisite";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,6 +35,8 @@ function ligneVersCompteRendu(ligne: LigneCompteRendu): CompteRenduVisite {
     dateVisite: ligne.dateVisite,
     retour: ligne.retour,
     interet: ligne.interet as Interet,
+    objections: normaliserObjections(ligne.objections),
+    suite: estSuiteVisite(ligne.suite) ? ligne.suite : undefined,
     prochaineEtape: ligne.prochaineEtape ?? undefined,
     creeLe: ligne.creeLe.toISOString(),
   };
