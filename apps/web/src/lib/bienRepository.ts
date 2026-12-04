@@ -1,6 +1,6 @@
 import { and, count, desc, eq, getTableColumns, ilike, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { getDb, type Executeur } from "@/db/client";
-import { biens as biensTable } from "@/db/schema";
+import { biens as biensTable, historiquePrixBien as historiquePrixBienTable } from "@/db/schema";
 import { biens as biensDemo, getBienById as getBienDemoById } from "@/data/biens";
 import type { Bien, TypeBien, StatutMandat, Exterieur, ChargeHonoraires } from "@/types/bien";
 import type { PageResultat } from "@/types/pagination";
@@ -286,39 +286,58 @@ export async function modifierBien(
   executeur: Executeur = getDb()
 ): Promise<Bien | undefined> {
   if (!UUID_REGEX.test(id)) return undefined;
-  const mandatLegacyFige = await existeMandatCanonique(id, executeur);
-  const [ligne] = await executeur
-    .update(biensTable)
-    .set({
-      reference: input.reference,
-      titre: input.titre,
-      type: input.type,
-      adresse: input.adresse,
-      ville: input.ville,
-      codePostal: input.codePostal,
-      surface: input.surface,
-      pieces: input.pieces,
-      prix: input.prix,
-      ...(mandatLegacyFige ? {} : { statutMandat: input.statutMandat, dateMandat: input.dateMandat }),
-      caracteristiques: input.caracteristiques,
-      description: input.description,
-      etage: input.etage ?? null,
-      ascenseur: input.ascenseur ?? null,
-      parking: input.parking ?? null,
-      exterieur: input.exterieur ?? null,
-      nomCopropriete: input.nomCopropriete ?? null,
-      chargeHonoraires: input.chargeHonoraires ?? null,
-      // Toujours écrit explicitement, jamais omis : si input.codeInseeCommune est undefined (échec
-      // de résolution IGN au moment de l'édition), la ligne DOIT repasser à NULL — un ancien
-      // citycode associé à une adresse désormais différente serait plus dangereux qu'une donnée
-      // inconnue (ADR-035, section 6). Ne jamais transformer ce SET en update partiel qui
-      // laisserait l'ancienne valeur en base.
-      codeInseeCommune: input.codeInseeCommune ?? null,
-      modifieLe: new Date(),
-    })
-    .where(and(eq(biensTable.id, id), eq(biensTable.workspaceId, workspaceId)))
-    .returning();
-  return ligne ? ligneVersBien(ligne) : undefined;
+  // CAPTURE_DONNEES_V1 (ADR-071) — transaction (point de sauvegarde si l'appelant en a déjà ouvert
+  // une) : le prix précédent est lu SOUS VERROU, puis la modification et la ligne d'historique sont
+  // écrites ensemble. Sans verrou, deux éditions concurrentes liraient le même « ancien prix ».
+  return executeur.transaction(async (tx) => {
+    const [avant] = await tx
+      .select({ prix: biensTable.prix })
+      .from(biensTable)
+      .where(and(eq(biensTable.id, id), eq(biensTable.workspaceId, workspaceId)))
+      .for("update");
+    if (!avant) return undefined;
+    const mandatLegacyFige = await existeMandatCanonique(id, tx);
+    const [ligne] = await tx
+      .update(biensTable)
+      .set({
+        reference: input.reference,
+        titre: input.titre,
+        type: input.type,
+        adresse: input.adresse,
+        ville: input.ville,
+        codePostal: input.codePostal,
+        surface: input.surface,
+        pieces: input.pieces,
+        prix: input.prix,
+        ...(mandatLegacyFige ? {} : { statutMandat: input.statutMandat, dateMandat: input.dateMandat }),
+        caracteristiques: input.caracteristiques,
+        description: input.description,
+        etage: input.etage ?? null,
+        ascenseur: input.ascenseur ?? null,
+        parking: input.parking ?? null,
+        exterieur: input.exterieur ?? null,
+        nomCopropriete: input.nomCopropriete ?? null,
+        chargeHonoraires: input.chargeHonoraires ?? null,
+        // Toujours écrit explicitement, jamais omis : si input.codeInseeCommune est undefined (échec
+        // de résolution IGN au moment de l'édition), la ligne DOIT repasser à NULL — un ancien
+        // citycode associé à une adresse désormais différente serait plus dangereux qu'une donnée
+        // inconnue (ADR-035, section 6). Ne jamais transformer ce SET en update partiel qui
+        // laisserait l'ancienne valeur en base.
+        codeInseeCommune: input.codeInseeCommune ?? null,
+        modifieLe: new Date(),
+      })
+      .where(and(eq(biensTable.id, id), eq(biensTable.workspaceId, workspaceId)))
+      .returning();
+    if (!ligne) return undefined;
+    if (ligne.prix !== avant.prix) {
+      await tx.insert(historiquePrixBienTable).values({
+        bienId: id,
+        ancienPrix: avant.prix,
+        nouveauPrix: ligne.prix,
+      });
+    }
+    return ligneVersBien(ligne);
+  });
 }
 
 // WORKSPACE_SCOPING_V1 — les six writers d'état ci-dessous portent tous le périmètre dans leur

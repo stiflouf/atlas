@@ -43,6 +43,9 @@ export type ProfilAcquereur = {
   accessibiliteRequise?: boolean;
   necessiteParking?: boolean;
   necessiteExterieur?: boolean;
+  // CAPTURE_DONNEES_V1 (ADR-071) — l'acquéreur a-t-il un bien à vendre pour financer son achat ?
+  // Absent = inconnu. Porté par le dossier, jamais un critère de compatibilité.
+  bienAVendre?: boolean;
   // Absent = actif. Présent = archivé (sorti des flux actifs, jamais supprimé) — voir
   // ADR-012 et docs/BUSINESS_RULES.md.
   archiveLe?: string;

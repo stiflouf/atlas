@@ -21,6 +21,31 @@ export const LABEL_TYPE_MANDAT: Record<TypeMandat, string> = {
   semi_exclusif: "Semi-exclusif",
 };
 
+// CAPTURE_DONNEES_V1 (ADR-071) — pourquoi un mandat s'arrête AVANT son terme. Les fins « expiré »
+// (terme atteint) et « vendu par le conseiller » (compromis réalisé) se dérivent déjà des faits
+// existants : elles ne sont jamais saisies ici, une seule source par fait.
+export const CAUSES_RESILIATION = [
+  "retire_par_vendeur",
+  "vendu_par_concurrent",
+  "vendu_par_vendeur",
+  "projet_abandonne",
+  "autre",
+] as const;
+
+export type CauseResiliation = (typeof CAUSES_RESILIATION)[number];
+
+export const LABEL_CAUSE_RESILIATION: Record<CauseResiliation, string> = {
+  retire_par_vendeur: "Retiré par le vendeur",
+  vendu_par_concurrent: "Vendu par un concurrent",
+  vendu_par_vendeur: "Vendu par le vendeur lui-même",
+  projet_abandonne: "Projet de vente abandonné",
+  autre: "Autre",
+};
+
+export function estCauseResiliation(valeur: unknown): valeur is CauseResiliation {
+  return typeof valeur === "string" && (CAUSES_RESILIATION as readonly string[]).includes(valeur);
+}
+
 export type Mandat = {
   id: string;
   bienId: string;
@@ -40,6 +65,10 @@ export type Mandat = {
   exclusiviteJusquAu?: string;
   // Fin anticipée réelle, distincte du terme (ADR-060 §8).
   resilieLe?: string;
+  // CAPTURE_DONNEES_V1 (ADR-071) — cause structurée de la résiliation, exigée par le geste humain
+  // depuis ADR-071 ; absente pour toute résiliation antérieure. `motifResiliation` reste le
+  // complément libre.
+  causeResiliation?: CauseResiliation;
   motifResiliation?: string;
   // Le mandat que celui-ci remplace ou renouvelle. Le précédent n'est jamais modifié (CAS 7).
   remplaceMandatId?: string;

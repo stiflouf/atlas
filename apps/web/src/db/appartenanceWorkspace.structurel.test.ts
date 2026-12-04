@@ -98,6 +98,8 @@ const TABLES_FEUILLES = [
   "secteurs_recherche_acquereur",
   "reperes_relationnels_acquereur",
   "notes_bien",
+  // ADR-071 — historique des prix : FEUILLE de `biens`, le périmètre est celui du bien.
+  "historique_prix_bien",
   "documents_bien",
   "photos_bien",
   "visites",

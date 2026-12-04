@@ -140,7 +140,9 @@ describe("ADR-060 §13 — writers Mandat : workspace de session, verrou, jamais
   it("aucun dual-write : modifierBien n'écrit jamais mandats, et fige le legacy quand le canonique existe", () => {
     const BIEN = codeSeul(join(SRC, "lib", "bienRepository.ts"));
     const modifier = corps(BIEN, "export async function modifierBien(");
-    expect(modifier).toContain("existeMandatCanonique(id, executeur)");
+    // ADR-071 — modifierBien s'exécute désormais dans sa propre transaction (historique des prix) :
+    // la vérification du mandat canonique passe par `tx`, l'invariant est inchangé.
+    expect(modifier).toMatch(/existeMandatCanonique\(id, (executeur|tx)\)/);
     expect(modifier).toMatch(/mandatLegacyFige \? \{\} : \{ statutMandat: input\.statutMandat, dateMandat: input\.dateMandat \}/);
     expect(BIEN).not.toMatch(/insert\(mandatsTable\)|creerMandat\(/);
     const CREER = codeSeul(join(SRC, "actions", "creerBien.ts"));

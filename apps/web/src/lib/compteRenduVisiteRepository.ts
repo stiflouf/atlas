@@ -1,7 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import { getDb, type Executeur } from "@/db/client";
 import { biens as biensTable, comptesRendusVisite as comptesRendusVisiteTable, visites as visitesTable } from "@/db/schema";
-import type { CompteRenduVisite, Interet } from "@/types/compteRenduVisite";
+import {
+  estSuiteVisite,
+  normaliserObjections,
+  type CompteRenduVisite,
+  type Interet,
+} from "@/types/compteRenduVisite";
 import type { Visite } from "@/types/visite";
 import { verrouillerVisite, ligneVersVisitePublique } from "@/lib/visiteRepository";
 import { emettreEvenementEtPreparerExecutions } from "@/lib/automatisations/evenementMetierRepository";
@@ -19,6 +24,8 @@ function ligneVersCompteRendu(ligne: LigneCompteRendu): CompteRenduVisite {
     dateVisite: ligne.dateVisite,
     retour: ligne.retour,
     interet: ligne.interet as Interet,
+    objections: normaliserObjections(ligne.objections),
+    suite: estSuiteVisite(ligne.suite) ? ligne.suite : undefined,
     prochaineEtape: ligne.prochaineEtape ?? undefined,
     creeLe: ligne.creeLe.toISOString(),
   };
@@ -124,6 +131,8 @@ export async function enregistrerCompteRenduVisite(
       dateVisite: input.dateVisite,
       retour: input.retour,
       interet: input.interet,
+      objections: normaliserObjections(input.objections ?? []),
+      suite: input.suite ?? null,
       prochaineEtape: input.prochaineEtape ?? null,
     })
     .returning();

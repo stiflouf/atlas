@@ -1,5 +1,5 @@
 import type { FaitsMandat } from "@/lib/mandatRepository";
-import { estTypeMandat } from "@/types/mandat";
+import { estCauseResiliation, estTypeMandat, type CauseResiliation } from "@/types/mandat";
 import { ErreurSaisie } from "@/lib/formulaires/etatFormulaire";
 
 // ADR-060 §16 — les FAITS contractuels qu'un formulaire humain saisit pour un mandat canonique :
@@ -26,6 +26,15 @@ export function parseDateObligatoire(valeur: FormDataEntryValue | null, libelle:
 export function parseMotifResiliation(valeur: FormDataEntryValue | null): string | undefined {
   const motif = String(valeur ?? "").trim();
   return motif === "" ? undefined : motif;
+}
+
+// CAPTURE_DONNEES_V1 (ADR-071) — cause obligatoire au geste de résiliation : absente ou hors
+// vocabulaire, c'est un refus de saisie, jamais un repli sur « autre ».
+export function parseCauseResiliation(valeur: FormDataEntryValue | null): CauseResiliation {
+  if (!estCauseResiliation(valeur)) {
+    throw new ErreurSaisie("La cause de la résiliation est obligatoire.");
+  }
+  return valeur;
 }
 
 export function parseFaitsMandatFormData(formData: FormData): FaitsMandat {

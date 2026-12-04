@@ -46,6 +46,7 @@ function ligneVersAcquereur(ligne: LigneAcquereur): ProfilAcquereur {
     accessibiliteRequise: ligne.accessibiliteRequise ?? undefined,
     necessiteParking: ligne.necessiteParking ?? undefined,
     necessiteExterieur: ligne.necessiteExterieur ?? undefined,
+    bienAVendre: ligne.bienAVendre ?? undefined,
     archiveLe: ligne.archiveLe?.toISOString(),
   };
 }
@@ -367,6 +368,7 @@ export async function creerAcquereur(
       accessibiliteRequise: input.accessibiliteRequise ?? null,
       necessiteParking: input.necessiteParking ?? null,
       necessiteExterieur: input.necessiteExterieur ?? null,
+      bienAVendre: input.bienAVendre ?? null,
     })
     .returning();
   return ligneVersAcquereur(ligne);
@@ -421,6 +423,8 @@ export async function modifierAcquereur(
     stadeProjet: input.stadeProjet,
     notes: input.notes,
     datePremiereContact: input.datePremiereContact,
+    // ADR-071 — fait du dossier, toujours écrit ici quel que soit le pont critères/identité.
+    bienAVendre: input.bienAVendre ?? null,
     modifieLe: new Date(),
   };
   const colonnesIdentite =
